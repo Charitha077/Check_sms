@@ -8,7 +8,8 @@ import asyncio
 face_executor = ThreadPoolExecutor(max_workers=4)
 
 def extract_embedding_and_landmarks(img):
-    faces = face_model.get(img, max_num=1)
+    model = get_face_model_or_raise()
+    faces = model.get(img, max_num=1)
     if faces:
         return faces[0].embedding, faces[0].landmark_3d_68
     return None, None
@@ -85,11 +86,15 @@ class FaceModelSingleton:
 
     def _initialize_model(self):
         try:
-            import torch
-            ctx_id = 0 if torch.cuda.is_available() else -1
+            import onnxruntime as ort
+
+            available = ort.get_available_providers()
+            has_cuda = "CUDAExecutionProvider" in available
+            ctx_id = 0 if has_cuda else -1
+            providers = ["CUDAExecutionProvider", "CPUExecutionProvider"] if has_cuda else ["CPUExecutionProvider"]
             self.model = FaceAnalysis(
                 name="buffalo_l",
-                providers=['CUDAExecutionProvider', 'CPUExecutionProvider']
+                providers=providers
             )
             self.model.prepare(ctx_id=ctx_id, det_size=(640, 640))
             print(f"✅ Face model loaded on {'GPU' if ctx_id == 0 else 'CPU'}")
@@ -101,8 +106,24 @@ class FaceModelSingleton:
     def get_model(self):
         return self.model
 
-# Use singleton
-face_model = FaceModelSingleton().get_model()
+# Use lazy model init to keep API startup responsive.
+face_model = None
+
+
+def get_face_model_or_raise():
+    global face_model
+
+    if face_model is None:
+        # Initialize on demand so app startup is not blocked by model download.
+        face_model = FaceModelSingleton().get_model()
+
+    if face_model is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Face verification service is unavailable: model initialization failed"
+        )
+
+    return face_model
 
 
 # ===============================================================
@@ -138,7 +159,8 @@ def decode_image(b64):
 # 🚨 FACE COUNT ENFORCEMENT (NEW)
 # ===============================================================
 def ensure_single_face(img):
-    faces = face_model.get(img,max_num=1)
+    model = get_face_model_or_raise()
+    faces = model.get(img, max_num=1)
 
     if not faces:
         raise HTTPException(
@@ -169,6 +191,42 @@ def extract_embedding_and_landmarks(img):
 
 def landmark_distance(a, b):
     return float(np.linalg.norm(a.flatten() - b.flatten()))
+
+
+def decode_stored_face_image(image_data):
+    """Decode stored face image bytes/base64 into an OpenCV image."""
+    if image_data is None:
+        raise HTTPException(
+            status_code=500,
+            detail="Stored face image missing"
+        )
+
+    if isinstance(image_data, str):
+        raw = image_data.split(",", 1)[1] if "," in image_data else image_data
+        try:
+            image_data = base64.b64decode(raw)
+        except Exception:
+            raise HTTPException(
+                status_code=500,
+                detail="Stored face image is invalid"
+            )
+
+    try:
+        arr = np.frombuffer(image_data, np.uint8)
+    except TypeError:
+        raise HTTPException(
+            status_code=500,
+            detail="Stored face image has unsupported format"
+        )
+
+    img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if img is None:
+        raise HTTPException(
+            status_code=500,
+            detail="Stored face image could not be decoded"
+        )
+
+    return img
 
 
 # ===============================================================
@@ -210,10 +268,7 @@ def verify_face_for_user(user_id, b64):
         return False, score
 
     if score < DUPLICATE_HIGH:
-        img2 = cv2.imdecode(
-            np.frombuffer(face["image_data"], np.uint8),
-            cv2.IMREAD_COLOR
-        )
+        img2 = decode_stored_face_image(face.get("image_data"))
         _, lm2 = extract_embedding_and_landmarks(img2)
 
         if landmark_distance(lm1, lm2) > LANDMARK_TWIN_THRESHOLD:

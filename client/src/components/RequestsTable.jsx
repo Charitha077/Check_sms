@@ -223,6 +223,7 @@ export default function RequestsTable({
 
               {mode === "HOD" && (
                 <>
+                <th className="px-4 py-3">Mentor Name & Remark</th>
                   <th className="px-4 py-3">Approve</th>
                   <th className="px-4 py-3">Reject</th>
                 </>
@@ -383,6 +384,11 @@ export default function RequestsTable({
 
                     {mode === "HOD" && (
                       <>
+                      <td className="px-4 py-3 text-xs">
+                        <span className="font-bold text-gray-900">{r.mentor_name || "—"}</span>
+                        <br />
+                        <span className="text-gray-500">{r.mentor_remark || "—"}</span>
+                      </td>
                         <td className="px-4 py-3">
                           <button
                             onClick={() =>
