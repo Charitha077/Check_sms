@@ -484,7 +484,7 @@ export default function RequestsTable({
               ?
             </p>
 
-            <div className="flex justify-center gap-4">
+            {/* <div className="flex justify-center gap-4">
               <button
                 onClick={
                   confirmBox.action === "left"
@@ -492,6 +492,23 @@ export default function RequestsTable({
                     : handleConfirmedHodAction
                 }
                 className="px-6 py-2 bg-green-600 text-white rounded"
+              >
+                Confirm
+              </button> */}
+              <div className="flex justify-center gap-4">
+              <button
+                onClick={
+                  confirmBox.action === "left"
+                    ? handleConfirmLeft
+                    : handleConfirmedHodAction
+                }
+                className={`px-6 py-2 text-white rounded ${
+                  confirmBox.action === "approve"
+                    ? "bg-green-600 hover:bg-green-700"
+                    : confirmBox.action === "reject"
+                    ? "bg-red-600 hover:bg-red-700"
+                    : "bg-purple-600 hover:bg-purple-700"
+                }`}
               >
                 Confirm
               </button>
