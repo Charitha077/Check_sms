@@ -85,6 +85,7 @@ class FaceModelSingleton:
         return cls._instance
 
     def _initialize_model(self):
+        self.model = None
         try:
             import onnxruntime as ort
 
@@ -104,7 +105,7 @@ class FaceModelSingleton:
             self.model = None
 
     def get_model(self):
-        return self.model
+        return getattr(self, "model", None)
 
 # Use lazy model init to keep API startup responsive.
 face_model = None
